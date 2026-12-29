@@ -45,11 +45,52 @@ jobs:
       - name: Generate project files
         run: bash scripts/create_project.sh
 
-      - name: Patch experimental API
+      - name: Patch Kotlin sources
         run: |
-          F=app/src/main/java/com/example/boiler/ui/screens/JournalScreen.kt
-          sed -i '/^package /a import androidx.compose.foundation.ExperimentalFoundationApi' "$F"
-          sed -i 's/^fun JournalScreen/@OptIn(ExperimentalFoundationApi::class)\nfun JournalScreen/' "$F"
+          python3 - <<'PY'
+          import re
+
+          # 1. Fix JournalScreen experimental LazyVerticalGrid
+          p1 = 'app/src/main/java/com/example/boiler/ui/screens/JournalScreen.kt'
+          s1 = open(p1).read()
+          if 'ExperimentalFoundationApi' not in s1:
+              s1 = s1.replace(
+                  'package com.example.boiler.ui.screens',
+                  'package com.example.boiler.ui.screens\nimport androidx.compose.foundation.ExperimentalFoundationApi'
+              )
+              s1 = s1.replace(
+                  '@Composable\nfun JournalScreen',
+                  '@OptIn(ExperimentalFoundationApi::class)\n@Composable\nfun JournalScreen'
+              )
+              open(p1, 'w').write(s1)
+
+          # 2. Fix BigButton trailing lambda type mismatch in Common.kt
+          p2 = 'app/src/main/java/com/example/boiler/ui/components/Common.kt'
+          s2 = open(p2).read()
+          new_bigbutton = '''@Composable
+          fun BigButton(
+              label: String,
+              onClick: (() -> Unit)? = null,
+              primary: Boolean = false,
+              action: (() -> Unit)? = null
+          ) {
+              val handler = action ?: onClick
+              Box(
+                  Modifier.fillMaxWidth().height(40.dp)
+                      .background(if (primary) Blue else Panel, RoundedCornerShape(9.dp))
+                      .border(1.dp, if (primary) Blue else Border, RoundedCornerShape(9.dp))
+                      .clickable { handler?.invoke() },
+                  contentAlignment = Alignment.Center
+              ) {
+                  Text(label, color = if (primary) Color.White else TextCol,
+                      fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                      maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+          }'''
+          s2 = re.sub(r'@Composable\s+fun BigButton[\s\S]*?\n\}', new_bigbutton, s2, count=1)
+          open(p2, 'w').write(s2)
+          print("Patched successfully")
+          PY
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
