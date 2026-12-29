@@ -35,39 +35,71 @@ jobs:
           unzip -q gradle-8.7-bin.zip -d /tmp
           /tmp/gradle-8.7/bin/gradle -v
 
-      - name: Check project script
+      - name: Generate project files
         run: |
           if [ ! -f scripts/create_project.sh ]; then
             echo "ERROR: scripts/create_project.sh not found!"
             exit 1
           fi
+          bash scripts/create_project.sh
 
-      - name: Generate project files
-        run: bash scripts/create_project.sh
-
-      - name: Patch Kotlin sources
+      - name: Patch UI and Help screens
         run: |
-          python3 - <<'PY'
-          import re
+          cat <<'EOF' > app/src/main/java/com/example/boiler/ui/components/Common.kt
+          package com.example.boiler.ui.components
 
-          # 1. Fix JournalScreen experimental LazyVerticalGrid
-          p1 = 'app/src/main/java/com/example/boiler/ui/screens/JournalScreen.kt'
-          s1 = open(p1).read()
-          if 'ExperimentalFoundationApi' not in s1:
-              s1 = s1.replace(
-                  'package com.example.boiler.ui.screens',
-                  'package com.example.boiler.ui.screens\nimport androidx.compose.foundation.ExperimentalFoundationApi'
-              )
-              s1 = s1.replace(
-                  '@Composable\nfun JournalScreen',
-                  '@OptIn(ExperimentalFoundationApi::class)\n@Composable\nfun JournalScreen'
-              )
-              open(p1, 'w').write(s1)
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import com.example.boiler.ui.theme.*
 
-          # 2. Fix BigButton trailing lambda type mismatch in Common.kt
-          p2 = 'app/src/main/java/com/example/boiler/ui/components/Common.kt'
-          s2 = open(p2).read()
-          new_bigbutton = '''@Composable
+          @Composable
+          fun TopBar(title: String, online: Boolean) {
+              Row(
+                  Modifier.fillMaxWidth().height(44.dp).background(Panel)
+                      .border(1.dp, Border).padding(horizontal = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                  Text(title, color = TextCol, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                      maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                      Box(Modifier.size(7.dp).background(if (online) Green else Red, RoundedCornerShape(50)))
+                      Spacer(Modifier.width(4.dp))
+                      Text(if (online) "ONLINE" else "OFFLINE",
+                          color = if (online) Green else Red, fontSize = 9.sp)
+                  }
+              }
+          }
+
+          @Composable
+          fun RowKV(k: String, v: String, color: Color = TextCol) {
+              Row(
+                  Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+              ) {
+                  Text(k, color = Muted, fontSize = 10.sp, maxLines = 1,
+                      overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.5f))
+                  Text(v, color = color, fontWeight = FontWeight.SemiBold, fontSize = 10.sp,
+                      maxLines = 1, overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(0.5f), textAlign = TextAlign.End)
+              }
+          }
+
+          @Composable
           fun BigButton(
               label: String,
               onClick: (() -> Unit)? = null,
@@ -86,11 +118,316 @@ jobs:
                       fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                       maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
-          }'''
-          s2 = re.sub(r'@Composable\s+fun BigButton[\s\S]*?\n\}', new_bigbutton, s2, count=1)
-          open(p2, 'w').write(s2)
-          print("Patched successfully")
-          PY
+          }
+
+          @Composable
+          fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
+              Row(
+                  Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                      .background(Panel, RoundedCornerShape(9.dp))
+                      .border(1.dp, Border, RoundedCornerShape(9.dp))
+                      .clickable { onClick() }
+                      .padding(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+              ) {
+                  Box(Modifier.size(24.dp).background(Color(0xFF16222F), RoundedCornerShape(6.dp)),
+                      contentAlignment = Alignment.Center) {
+                      Text(icon, color = Cyan, fontSize = 11.sp)
+                  }
+                  Spacer(Modifier.width(6.dp))
+                  Text(label, color = TextCol, fontSize = 11.sp,
+                      maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                  Text("›", color = Dim, fontSize = 14.sp)
+              }
+          }
+
+          @Composable
+          fun WarningDialog(title: String, text: String, onOk: () -> Unit) {
+              Box(Modifier.fillMaxSize().background(Color(0xB3000000)),
+                  contentAlignment = Alignment.Center) {
+                  Column(
+                      Modifier.padding(14.dp).background(Panel, RoundedCornerShape(12.dp))
+                          .border(1.dp, Color(0xFF243447), RoundedCornerShape(12.dp))
+                          .padding(12.dp)
+                  ) {
+                      Text(title, color = Yellow, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                      Spacer(Modifier.height(4.dp))
+                      Text(text, color = Muted, fontSize = 9.sp, lineHeight = 12.sp)
+                      Spacer(Modifier.height(8.dp))
+                      BigButton("ОК", onOk, primary = true)
+                  }
+              }
+          }
+          EOF
+
+          cat <<'EOF' > app/src/main/java/com/example/boiler/ui/screens/JournalScreen.kt
+          package com.example.boiler.ui.screens
+
+          import androidx.compose.foundation.ExperimentalFoundationApi
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.grid.GridCells
+          import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+          import androidx.compose.foundation.lazy.grid.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.collectAsState
+          import androidx.compose.runtime.getValue
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.navigation.NavController
+          import com.example.boiler.ui.components.*
+          import com.example.boiler.ui.theme.*
+          import com.example.boiler.vm.BoilerViewModel
+
+          @OptIn(ExperimentalFoundationApi::class)
+          @Composable
+          fun JournalScreen(nav: NavController, vm: BoilerViewModel) {
+              val days = (1..31).toList()
+              val recorded = (7..23).toSet()
+              val today = 23
+              val online by vm.bt.connected.collectAsState()
+              Column(Modifier.fillMaxSize().background(Bg)) {
+                  TopBar("Журнал", online)
+                  Column(Modifier.padding(10.dp).weight(1f)) {
+                      RowKV("Месяц", "Декабрь 2026")
+                      RowKV("Сегодня", "23-12-2026")
+                      Spacer(Modifier.height(6.dp))
+                      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                          listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEach {
+                              Text(it, color = Dim, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                          }
+                      }
+                      LazyVerticalGrid(columns = GridCells.Fixed(7), modifier = Modifier.weight(1f)) {
+                          items(days) { d ->
+                              Box(
+                                  Modifier.aspectRatio(1f).padding(2.dp)
+                                      .background(
+                                          when { d == today -> Blue; d in recorded -> Color(0xFF0F1620); else -> Color(0xFF0B1219) },
+                                          RoundedCornerShape(7.dp)
+                                      )
+                                      .clickable { nav.navigate("charts/23-12-2026") },
+                                  contentAlignment = Alignment.Center
+                              ) {
+                                  Text(d.toString(), color = Color(0xFFC9D6E4), fontSize = 9.sp)
+                              }
+                          }
+                      }
+                      Text("Точка под датой — есть записи.", color = Muted, fontSize = 9.sp)
+                  }
+                  Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      Box(Modifier.weight(1f)) { BigButton("Назад") { nav.popBackStack() } }
+                      Box(Modifier.weight(1f)) { BigButton("Дата", { nav.navigate("charts/23-12-2026") }, primary = true) }
+                  }
+              }
+          }
+          EOF
+
+          cat <<'EOF' > app/src/main/java/com/example/boiler/ui/screens/HelpScreen.kt
+          package com.example.boiler.ui.screens
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.border
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.navigation.NavController
+          import com.example.boiler.ui.components.*
+          import com.example.boiler.ui.theme.*
+
+          data class HelpItem(val id: Int, val title: String)
+
+          val HELP_ITEMS = listOf(
+              HelpItem(1, "1. Назначение"),
+              HelpItem(2, "2. Принцип работы"),
+              HelpItem(3, "3. Розжиг"),
+              HelpItem(4, "4. Прогрев"),
+              HelpItem(5, "5. Пар и лимит газа"),
+              HelpItem(6, "6. Вода"),
+              HelpItem(7, "7. МЭО и AS5600"),
+              HelpItem(8, "8. Аварии"),
+              HelpItem(9, "9. Калибровки"),
+              HelpItem(10, "10. Логирование")
+          )
+
+          @Composable
+          fun HelpRow(title: String, value: String? = null, onClick: () -> Unit) {
+              Row(
+                  Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                      .background(Panel, RoundedCornerShape(8.dp))
+                      .border(1.dp, Border, RoundedCornerShape(8.dp))
+                      .clickable { onClick() }
+                      .padding(horizontal = 10.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                  Text(title, color = TextCol, fontSize = 11.sp, maxLines = 1,
+                      overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                  if (value != null) {
+                      Text(value, color = Cyan, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                      Spacer(Modifier.width(4.dp))
+                  }
+                  Text("›", color = Cyan, fontSize = 14.sp)
+              }
+          }
+
+          @Composable
+          fun HelpScreen(nav: NavController) {
+              Column(Modifier.fillMaxSize().background(Bg)) {
+                  TopBar("Инструкция", true)
+                  Column(Modifier.padding(10.dp).weight(1f)) {
+                      HELP_ITEMS.forEach { item ->
+                          HelpRow(item.title) { nav.navigate("help/${item.id}") }
+                      }
+                      Spacer(Modifier.height(8.dp))
+                      Text("Быстрый переход к параметрам:", color = Muted, fontSize = 9.sp)
+                      Spacer(Modifier.height(4.dp))
+                      HelpRow("Лимит газа", "0.55 кПа") { nav.navigate("param/11") }
+                      HelpRow("Уставка пара", "0.60 МПа") { nav.navigate("param/13") }
+                      HelpRow("Разряжение", "−25 Па") { nav.navigate("param/9") }
+                  }
+                  Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      Box(Modifier.weight(1f)) { BigButton("Назад") { nav.popBackStack() } }
+                      Box(Modifier.weight(1f)) { BigButton("Настройка", { nav.navigate("settings") }, primary = true) }
+                  }
+              }
+          }
+          EOF
+
+          cat <<'EOF' > app/src/main/java/com/example/boiler/ui/screens/HelpDetailScreen.kt
+          package com.example.boiler.ui.screens
+
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
+          import androidx.compose.foundation.verticalScroll
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.navigation.NavController
+          import com.example.boiler.ui.components.*
+          import com.example.boiler.ui.theme.*
+
+          data class HelpChapter(val id: Int, val title: String, val body: String)
+
+          val HELP_CHAPTERS = listOf(
+              HelpChapter(1, "Назначение",
+                  "Система автоматически управляет дутьевым вентилятором и дымососом, поддерживает соотношение «газ/воздух», контролирует уровень воды, давление пара, разряжение и температуры. Выводит показания на экран, подаёт звуковой сигнал и записывает данные на SD-карту.\n\nВАЖНО: заводская автоматика безопасности котла остаётся независимой. Система Arduino — вспомогательный регулятор. Не отключайте и не шунтируйте штатные защиты: контроль пламени, прессостаты, аварийный отсечной клапан."),
+              HelpChapter(2, "Принцип работы",
+                  "Основные режимы:\nIDLE → Вентиляция топки (8 мин) → Завершение вентиляции → Подготовка розжига 1 (10 с) → Розжиг 1 → Пауза 60 с → Розжиг 2 → Стабилизация 30 с → Прогрев 30 мин → Работа.\n\nОстановка: плавное снижение газа → продувка 60 с → 5 звуковых сигналов → Ожидание.\n\nДатчики 4–20 мА через XY-IT0V и делители 1:2 подаются на аналоговые входы A0–A3, A6–A7. ЦАП DAC8563 задаёт 0–10 В на частотники ESQ-760. Реле через MCP23017 управляют КЭГ-15, ИВН, МЭО. AS5600 через TCA9548A и P82B715 передаёт положение кранов."),
+              HelpChapter(3, "Розжиг",
+                  "1. Подготовка: обратный отсчёт 10 с.\n2. В момент 0: КЭГ-15 открыт 30 с, искра 10 с вкл / 20 с пауза (ПВ 33%), МЭО газа в угол розжига (G_IGN_ANGLE), газ 0.10 кПа, воздух 0.05 кПа.\n3. Через 30 с: закрыть КЭГ-15, снять искру, пауза 2–3 с (T_MCONF).\n4. Проверить АДП-01.2: 2–3 замыкания подряд.\n5. Пламя подтверждено → успех. Нет → пауза 60 с, следующая попытка (до 3).\n6. После 3-й неудачи → «АВАРИЯ КОТЛА. ЗАПУСК НЕВОЗМОЖЕН».\n\nКратковременная пропажа газа в розжиге (2–5 с) не считается аварией. В режимах Прогрев и Работа пропажа газа — авария."),
+              HelpChapter(4, "Прогрев",
+                  "Длительность 30 мин (T_WARMUP).\nГаз 0.20 кПа (GAS_WARMUP).\nВоздух — по таблице от фактического газа.\nПар до 0.6 МПа не управляет газом, только предупреждение.\nПри достижении 0.6 МПа газ снижается для удержания, переход в Работу.\nЕсли через 30 мин пар < 0.6 МПа — газ плавно поднимается до 0.45 кПа (GAS_WARMUP_FB) и переход в Работу."),
+              HelpChapter(5, "Пар и лимит газа",
+                  "В режиме Работа:\n• Газ — ПИД по пару, уставка 0.60 МПа.\n• Воздух — таблица от газа, ramp rate 0.002 кПа/цикл, max 0.20 кПа.\n• Дымосос — ПИД по разряжению −25 Па.\n• Жёсткий лимит газа 0.55 кПа. Выше не открывается, прерывистый звук до снижения.\n• Высокий газ ≥ 0.60 кПа — предупреждение, прерывистый звук.\n• Высокий пар ≥ 0.65 МПа — предупреждение, ПИД снижает газ.\n• Пар ≥ 1.00 МПа — принудительное снижение газа + предупреждение.\n• Пар ≥ 2.00 МПа — сразу закрыть газ + авария."),
+              HelpChapter(6, "Вода",
+                  "Уровнемер на 10 электродах, импульсное питание через MOSFET (10 мс раз в секунду).\nЗоны: цель 50%, нижний порог 30%, верхний порог 70%.\nВ аварийных ситуациях: <10% или >100% — предупреждение, котёл работает, клапан шагает, звук.\nЗащита мотора клапана: максимум 5 с работы, затем реле отключается и выдаётся предупреждение «клапан заклинило»."),
+              HelpChapter(7, "МЭО и AS5600",
+                  "МЭО-40/63-0,63 управляет кранами воды и газа. Полный ход МЭО — 63 с (MEO_MAX_MOVE); если за это время угол AS5600 не изменился — «МЭО заклинило».\n\nУглы AS5600 калибруются в инженерном меню:\nW_ZERO, W_OPEN — кран воды;\nG_ZERO, G_OPEN — кран газа;\nG_IGN_ANGLE — угол розжига газа (в градусах, подбирается при ПНР).\n\nЗапрет одновременного включения «открыть» и «закрыть». Пауза при реверсе — не менее 50 мс."),
+              HelpChapter(8, "Аварии",
+                  "Критические аварии (СТОП):\n• Обрыв датчика (ток < 4 мА): дутьё максимум, дымосос −25 Па, газ закрыть, непрерывный звук.\n• Газ пропал в Прогреве/Работе: закрыть кран, звук, экран.\n• Нет пламени после 3 попыток: газ закрыть, дутьё максимум, дымосос −25 Па, звук.\n• Пар ≥ 2.00 МПа: закрыть газ.\n\nКнопка СБРОС: первое нажатие — выключает звук, второе — переход в «Ожидание».\n\nПредупреждения (котёл работает): высокий газ, высокое давление пара, авария воды <10%/>100%, мало воды/перелив, высокая T дыма >200°C, авария разряжения ±20 Па."),
+              HelpChapter(9, "Калибровки",
+                  "XY-IT0V: 4 мА → 0 В (ZERO), 20 мА → 10 В (SPAN). Проверить мультиметром на выходе.\nSBWZ-2280: тип входа 100П, 3-проводная схема, диапазон вода 0–200°C, дым 0–600°C.\n\nСмещения нуля датчиков (G_OFF, A_OFF, ADR_OFF, STM_OFF, WT_OFF, FT_OFF) подбираются при пусконаладке.\n\nAS5600: остановить котёл, выставить кран в закрытое положение, войти в меню W_ZERO/G_ZERO, удерживать «+» 3 с. Открыть кран полностью → W_OPEN/G_OPEN, удерживать «+» 3 с."),
+              HelpChapter(10, "Логирование",
+                  "SD-карта, CS = D48. Два файла:\n• LOG_ДД-ММ-ГГГГ.CSV — запись каждый час: дата, время, режим, газ, воздух, разряжение, пар, вода, T воды, T дыма, положение кранов.\n• EVENTS.CSV — события: START, STOP, ALARM, WARN, SERVICE, CALIB, PARAM_CHANGE.\n\nФормат даты ДД-ММ-ГГГГ, разделитель «;». Просмотр в Excel/LibreOffice.\n\nПо Bluetooth доступна команда GET LOG ДД-ММ-ГГГГ — приложение запрашивает CSV и строит графики за сутки.")
+          )
+
+          @Composable
+          fun HelpDetailScreen(nav: NavController, chapterId: Int) {
+              val chapter = HELP_CHAPTERS.firstOrNull { it.id == chapterId } ?: HELP_CHAPTERS.first()
+              Column(Modifier.fillMaxSize().background(Bg)) {
+                  TopBar(chapter.title, true)
+                  Column(Modifier.padding(12.dp).weight(1f).verticalScroll(rememberScrollState())) {
+                      Text(chapter.body, color = TextCol, fontSize = 11.sp, lineHeight = 17.sp)
+                  }
+                  Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      Box(Modifier.weight(1f)) { BigButton("Назад") { nav.popBackStack() } }
+                      if (chapter.id < 10) {
+                          Box(Modifier.weight(1f)) {
+                              BigButton("Далее", {
+                                  nav.navigate("help/${chapter.id + 1}")
+                              }, primary = true)
+                          }
+                      } else {
+                          Box(Modifier.weight(1f)) {
+                              BigButton("Настройка", { nav.navigate("settings") }, primary = true)
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+          cat <<'EOF' > app/src/main/java/com/example/boiler/MainActivity.kt
+          package com.example.boiler
+
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.runtime.Composable
+          import androidx.lifecycle.viewmodel.compose.viewModel
+          import androidx.navigation.compose.NavHost
+          import androidx.navigation.compose.composable
+          import androidx.navigation.compose.rememberNavController
+          import com.example.boiler.ui.screens.*
+          import com.example.boiler.ui.theme.BoilerTheme
+          import com.example.boiler.vm.BoilerViewModel
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent {
+                      BoilerTheme { AppNav() }
+                  }
+              }
+          }
+
+          @Composable
+          fun AppNav() {
+              val nav = rememberNavController()
+              val vm: BoilerViewModel = viewModel()
+              NavHost(nav, startDestination = "home") {
+                  composable("home") { HomeScreen(nav, vm) }
+                  composable("monitor") { MonitorScreen(nav, vm) }
+                  composable("settings") { SettingsScreen(nav, vm) }
+                  composable("group/{g}") { back ->
+                      val g = back.arguments?.getString("g") ?: "pid_air"
+                      GroupScreen(nav, vm, g)
+                  }
+                  composable("param/{id}") { back ->
+                      val id = back.arguments?.getString("id")?.toIntOrNull() ?: 1
+                      ParamScreen(nav, vm, id)
+                  }
+                  composable("journal") { JournalScreen(nav, vm) }
+                  composable("charts/{date}") { back ->
+                      val date = back.arguments?.getString("date") ?: ""
+                      ChartsScreen(nav, vm, date)
+                  }
+                  composable("help") { HelpScreen(nav) }
+                  composable("help/{chapter}") { back ->
+                      val ch = back.arguments?.getString("chapter")?.toIntOrNull() ?: 1
+                      HelpDetailScreen(nav, ch)
+                  }
+                  composable("appsettings") { AppSettingsScreen(nav, vm) }
+              }
+          }
+          EOF
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
