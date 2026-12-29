@@ -35,11 +35,30 @@ jobs:
           unzip -q gradle-8.7-bin.zip -d /tmp
           /tmp/gradle-8.7/bin/gradle -v
 
+      - name: Check project script
+        run: |
+          if [ ! -f scripts/create_project.sh ]; then
+            echo "ERROR: scripts/create_project.sh not found!"
+            exit 1
+          fi
+
       - name: Generate project files
         run: bash scripts/create_project.sh
 
+      - name: Patch experimental API
+        run: |
+          F=app/src/main/java/com/example/boiler/ui/screens/JournalScreen.kt
+          sed -i '/^package /a import androidx.compose.foundation.ExperimentalFoundationApi' "$F"
+          sed -i 's/^fun JournalScreen/@OptIn(ExperimentalFoundationApi::class)\nfun JournalScreen/' "$F"
+
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Configure Gradle for CI
+        run: |
+          echo "org.gradle.daemon=false" >> gradle.properties
+          echo "kotlin.compiler.execution.strategy=in-process" >> gradle.properties
+          echo "org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8" >> gradle.properties
 
       - name: Build Debug APK
         run: /tmp/gradle-8.7/bin/gradle assembleDebug --no-daemon --stacktrace
